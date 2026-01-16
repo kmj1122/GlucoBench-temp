@@ -588,9 +588,19 @@ def create_patient_params(patient_name: str,
             eat_rate_scale=eat_rate_scale,
         )
     elif diabetes_type == "t2d":
-        patient_params = adapt_params_for_t2d(temp_params)
+        patient_params = adapt_params_for_t2d(
+            temp_params,
+            carb_absorption_scale=carb_absorption_scale,
+            insulin_sensitivity_scale=insulin_sensitivity_scale,
+            eat_rate_scale=eat_rate_scale,
+        )
     elif diabetes_type == "t2d_no_pump":
-        patient_params = adapt_params_for_t2d_no_pump(temp_params)
+        patient_params = adapt_params_for_t2d_no_pump(
+            temp_params,
+            carb_absorption_scale=carb_absorption_scale,
+            insulin_sensitivity_scale=insulin_sensitivity_scale,
+            eat_rate_scale=eat_rate_scale,
+        )
     else:
         raise ValueError(f"Invalid diabetes_type: {diabetes_type}. Must be 't1d', 't2d', or 't2d_no_pump'")
 
@@ -754,7 +764,13 @@ def adapt_params_for_t1d(
 
     return params
 
-def adapt_params_for_t2d(base_params: PatientParams, config: Optional[Dict] = None) -> PatientParams:
+def adapt_params_for_t2d(
+    base_params: PatientParams,
+    config: Optional[Dict] = None,
+    carb_absorption_scale: float = 1.0,
+    insulin_sensitivity_scale: float = 1.0,
+    eat_rate_scale: float = 1.0,
+) -> PatientParams:
     """
     Adapt patient parameters for Type 2 Diabetes with insulin pump.
 
@@ -863,10 +879,34 @@ def adapt_params_for_t2d(base_params: PatientParams, config: Optional[Dict] = No
     logger.debug(f"T2D adaptations: beta_cell={t2d_params.beta_cell_function:.2f}, "
                 f"IR_factor={t2d_params.insulin_resistance_factor:.1f}, BW={t2d_params.BW:.1f}")
 
+    # Optional scaling knobs for generalization stress tests
+    if carb_absorption_scale != 1.0:
+        t2d_params = dataclasses.replace(
+            t2d_params,
+            kmax=t2d_params.kmax * carb_absorption_scale,
+            kabs=t2d_params.kabs * carb_absorption_scale,
+        )
+    if eat_rate_scale != 1.0:
+        t2d_params = dataclasses.replace(
+            t2d_params,
+            eat_rate=t2d_params.eat_rate * eat_rate_scale,
+        )
+    if insulin_sensitivity_scale != 1.0:
+        t2d_params = dataclasses.replace(
+            t2d_params,
+            Vmx=t2d_params.Vmx * insulin_sensitivity_scale,
+        )
+
     return t2d_params
 
 
-def adapt_params_for_t2d_no_pump(base_params: PatientParams, config: Optional[Dict] = None) -> PatientParams:
+def adapt_params_for_t2d_no_pump(
+    base_params: PatientParams,
+    config: Optional[Dict] = None,
+    carb_absorption_scale: float = 1.0,
+    insulin_sensitivity_scale: float = 1.0,
+    eat_rate_scale: float = 1.0,
+) -> PatientParams:
     """
     Adapt patient parameters for Type 2 Diabetes without insulin pump.
 
@@ -885,7 +925,13 @@ def adapt_params_for_t2d_no_pump(base_params: PatientParams, config: Optional[Di
         Adapted PatientParams for T2D patient without pump
     """
     # Start with T2D pump adaptations
-    params = adapt_params_for_t2d(base_params, config)
+    params = adapt_params_for_t2d(
+        base_params,
+        config,
+        carb_absorption_scale=carb_absorption_scale,
+        insulin_sensitivity_scale=insulin_sensitivity_scale,
+        eat_rate_scale=eat_rate_scale,
+    )
 
     logger.info("Adapting parameters for Type 2 Diabetes (no pump)")
 
@@ -929,6 +975,24 @@ def adapt_params_for_t2d_no_pump(base_params: PatientParams, config: Optional[Di
 
     logger.debug(f"T2D no-pump adaptations: IR_factor={params.insulin_resistance_factor:.1f}, "
                 f"max_bolus={params.max_bolus_U:.1f}U, adherence={params.bolus_acceptance_prob:.2f}")
+
+    # Re-apply scaling after the no-pump autobalance step
+    if carb_absorption_scale != 1.0:
+        params = dataclasses.replace(
+            params,
+            kmax=params.kmax * carb_absorption_scale,
+            kabs=params.kabs * carb_absorption_scale,
+        )
+    if eat_rate_scale != 1.0:
+        params = dataclasses.replace(
+            params,
+            eat_rate=params.eat_rate * eat_rate_scale,
+        )
+    if insulin_sensitivity_scale != 1.0:
+        params = dataclasses.replace(
+            params,
+            Vmx=params.Vmx * insulin_sensitivity_scale,
+        )
 
     return params
 
